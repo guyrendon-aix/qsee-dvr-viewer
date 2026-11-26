@@ -126,6 +126,19 @@ If you prefer running or developing the application locally from source:
 
 ---
 
+### Windows launcher / auto-start after login
+
+`start_dashboard.cmd` (in the repository root) is a double-clickable launcher. It starts `run_guard.py` in a minimized window and opens the dashboard in your browser. The watchdog has no time limit, restarts the server automatically after a crash, and logs events to `run_guard.log`. If the dashboard is already listening on port 8000, the launcher just opens the browser instead of starting a second copy.
+
+To have it run automatically when you sign in (no administrator rights needed):
+
+1. Press `Win+R`, type `shell:startup`, and press Enter.
+2. Right-click `start_dashboard.cmd` → **Send to → Desktop (create shortcut)**, then move that shortcut into the Startup folder that opened in step 1.
+
+An existing scheduled task named `QSeeDVRViewer` may also start Uvicorn at boot. Since the launcher checks port 8000 first, having both is harmless; if you want a single, reliable service, update that task (as Administrator) to run `venv\Scripts\python.exe run_guard.py` with no execution time limit.
+
+---
+
 ## 🧩 Porting to other DVRs
 
 The viewer, authentication, motion detection, screenshot library, scheduling and UI are DVR-agnostic. What ties the backend to a particular recorder is small and isolated:
