@@ -53,7 +53,7 @@ log = logging.getLogger("qseedvr")
 NUM_CHANNELS = 8
 INPUT_FORMAT = "%Y-%m-%d %H:%M:%S"     # what the API accepts
 DAHUA_FORMAT = "%Y_%m_%d_%H_%M_%S"     # what the DVR expects in starttime / endtime
-PLAYBACK_PATH = "/cam/playback?channel={channel}&subtype=0&starttime={start}&endtime={end}"
+PLAYBACK_PATH = "/cam/playback?channel={channel}&subtype={subtype}&starttime={start}&endtime={end}"
 MAX_RANGE = timedelta(hours=24)        # longest single search
 MAX_SESSIONS = 2                       # concurrent playback streams (each is one DVR RTSP session)
 ENCODE_FPS = 15                        # same rate as the live HD view
@@ -67,6 +67,7 @@ class PlaybackRequest(BaseModel):
     channel: int = Field(ge=1, le=NUM_CHANNELS)
     start_time: str = Field(description="YYYY-MM-DD HH:MM:SS (DVR local time)")
     end_time: str = Field(description="YYYY-MM-DD HH:MM:SS (DVR local time)")
+    subtype: int = Field(default=1, ge=0, le=1)   # 1 = sub / SD (4:3), 0 = main / HD
 
 
 def parse_time(value: str, field: str) -> datetime:
@@ -109,7 +110,8 @@ def dvr_target(cfg: Any) -> DVRTarget:
     )
 
 
-def playback_url(dvr: DVRTarget, channel: int, start: datetime, end: datetime, with_credentials: bool = True) -> str:
+def playback_url(dvr: DVRTarget, channel: int, start: datetime, end: datetime,
+                 subtype: int = 1, with_credentials: bool = True) -> str:
     cred = ""
     if dvr.username:
         if with_credentials:
@@ -119,7 +121,8 @@ def playback_url(dvr: DVRTarget, channel: int, start: datetime, end: datetime, w
         else:
             cred = "***"
         cred += "@"
-    path = PLAYBACK_PATH.format(channel=channel, start=start.strftime(DAHUA_FORMAT), end=end.strftime(DAHUA_FORMAT))
+    path = PLAYBACK_PATH.format(channel=channel, subtype=subtype,
+                                start=start.strftime(DAHUA_FORMAT), end=end.strftime(DAHUA_FORMAT))
     return f"rtsp://{cred}{dvr.ip}:{dvr.port}{path}"
 
 
@@ -131,8 +134,9 @@ class PlaybackSession(threading.Thread):
     its start time. When reads keep failing the recording is treated as finished.
     """
 
-    def __init__(self, url: str, safe_url: str, channel: int, duration: float, jpeg_quality: int):
-        super().__init__(daemon=True, name=f"cam{channel}-playback")
+    def __init__(self, url: str, safe_url: str, channel: int, duration: float, jpeg_quality: int,
+                 subtype: int = 1):
+        super().__init__(daemon=True, name=f"cam{channel}-playback-{'sd' if subtype else 'hd'}")
         self.url, self.safe_url = url, safe_url
         self.jpeg_quality = jpeg_quality
         # Safety stop in case the DVR keeps sending past end_time.
@@ -281,7 +285,7 @@ def create_router(get_config: Callable[[], Any], require_user: Callable,
         dvr = dvr_target(cfg)
         # The full URI contains the DVR password: admins only, and only when enabled in Settings.
         share = ctx.user.role == "admin" and getattr(cfg, "playback_copy_link", False)
-        masked = playback_url(dvr, body.channel, start, end, with_credentials=False)
+        masked = playback_url(dvr, body.channel, start, end, body.subtype, with_credentials=False)
         return {
             "success": True,
             "channel": body.channel,
@@ -291,8 +295,8 @@ def create_router(get_config: Callable[[], Any], require_user: Callable,
             "duration_seconds": int((end - start).total_seconds()),
             "dvr_ip": dvr.ip,
             "rtsp_port": dvr.port,
-            "subtype": 0,
-            "playback_rtsp_url": playback_url(dvr, body.channel, start, end) if share else masked,
+            "subtype": body.subtype,
+            "playback_rtsp_url": playback_url(dvr, body.channel, start, end, body.subtype) if share else masked,
             "credentials_included": share,
             "rtsp_url_masked": masked,
         }
@@ -301,6 +305,7 @@ def create_router(get_config: Callable[[], Any], require_user: Callable,
     async def stream(request: Request,
                      channel: int = Query(ge=1, le=NUM_CHANNELS),
                      start_time: str = Query(), end_time: str = Query(),
+                     subtype: int = Query(default=1, ge=0, le=1),
                      sid: str = Query(pattern=SID_PATTERN),
                      ctx=Depends(require_user)):
         """MJPEG of the recording from start_time to end_time. Status (connecting / no recording /
@@ -315,9 +320,9 @@ def create_router(get_config: Callable[[], Any], require_user: Callable,
                     + str(len(jpeg)).encode() + b"\r\n\r\n" + jpeg + b"\r\n")
 
         async def gen():
-            session = PlaybackSession(playback_url(dvr, channel, start, end),
-                                      playback_url(dvr, channel, start, end, with_credentials=False),
-                                      channel, (end - start).total_seconds(), cfg.jpeg_quality)
+            session = PlaybackSession(playback_url(dvr, channel, start, end, subtype),
+                                      playback_url(dvr, channel, start, end, subtype, with_credentials=False),
+                                      channel, (end - start).total_seconds(), cfg.jpeg_quality, subtype)
             if not registry.start(ctx.token, sid, session):
                 yield part(placeholder(title, f"BUSY - {MAX_SESSIONS} PLAYBACKS ALREADY RUNNING"))
                 return

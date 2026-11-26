@@ -12,13 +12,15 @@ Because official manufacturer support for these legacy devices has ended, web pl
 * **Dual-Stream Architecture:** Automatically utilizes low-resolution sub-streams (`subtype=1`) for efficient multi-camera grid viewing and instantly switches to HD main-streams (`subtype=0`) when expanding a camera to maximum fullscreen with a clean minimize button.
 * **Responsive Smart Grid:** Automatically scales, rearranges, and flows tiles based on your browser viewport size, with the ability to toggle individual cameras on or off from the settings panel.
 * **Secure Authentication & User Management:** Built-in session security with default `admin:admin` credentials, allowing administrators to update passwords and manage additional users via the settings interface.
+* **Motion-Triggered Screenshots:** Watches the live sub-streams for movement, saves timestamped stills, and offers a filterable event library with select-all/bulk delete. Clicking a still jumps straight into the DVR recording at that moment.
+* **Recorded Playback:** Search the DVR hard drive by channel and time, with SD (4:3) / HD stream switching, seeking, pause/resume, and a "copy RTSP link" option for VLC (admins).
 * **Cross-Platform Standalone Executables:** Packaged effortlessly via PyInstaller and automated GitHub Actions into click-to-run binaries for **Windows**, **macOS**, and **Linux**.
 
 ---
 
 ## 🛠️ Tech Stack
 
-* **Backend:** Python, FastAPI, Uvicorn, OpenCV, NumPy, Pydantic, Passlib
+* **Backend:** Python, FastAPI, Uvicorn, OpenCV, NumPy, Pydantic, standard-library `scrypt` password hashing
 * **Frontend:** Tailwind CSS (Dark Mode), HTML5, JavaScript (Fetch / MJPEG streaming)
 * **Build / CI/CD:** PyInstaller, GitHub Actions
 
@@ -32,6 +34,33 @@ rtsp://[username]:[password]@[dvr_ip]:554/cam/realmonitor?channel=[1-8]&subtype=
 ```
 * `subtype=1`: Sub-stream (optimized for low-bandwidth multi-grid display)
 * `subtype=0`: Main-stream (crystal-clear HD single/fullscreen view)
+
+---
+
+## 🎯 Motion Detection & Event Library
+
+The always-on grid streams are also watched for movement. When a camera's picture changes, the app saves a JPEG with the channel name and timestamp burned into the image — no extra DVR connections are opened.
+
+* Use the **Motion on/off** button in the header for a quick global toggle (admins only), or enable/disable it in **Settings → Motion detection**. The **Detect** checkbox next to each channel chooses which cameras to watch.
+* **Only take screenshots during a daily window** sets a start/end time — useful for nights or when you're away. An end time earlier than the start runs the window overnight.
+* **Sensitivity** (1–100) controls how small a change counts as movement; **Cooldown** limits screenshots to one per camera per N seconds; **Keep screenshots** prunes older events automatically.
+* To stop a TV screen (or any other constantly changing area) from causing events, click **Set ignore zone** on that camera in Settings and drag a box over it in the snapshot. Up to four zones per camera; changes inside them are excluded from motion analysis.
+* Open **Events** in the header to browse the library. Filter by camera and date, click a screenshot to play the DVR recording starting **10 seconds before** the event (the search covers 20 s before through 40 s after). Playback defaults to the **SD 4:3 sub-stream**; use the **SD / HD** buttons beside the player to switch streams. Admins can delete a single screenshot with its ✕ button, or use **Select → Select all** to choose individual screenshots / every screenshot matching the filters and delete them together. Deleting screenshots never touches the recordings on the DVR.
+* Screenshots are stored in `events/` next to `dvr_config.json` (or in `%APPDATA%\QSeeDVR\events` for packaged builds) and are served only to logged-in users.
+
+> **DVR clock offset:** screenshots are labelled with the computer's real time, but playback searches use the DVR's clock. If the DVR's time is wrong, set **DVR clock offset (minutes)** in Settings (DVR time = computer time + offset) so clicking a screenshot opens the recording at the right moment. Use **Clock offset (seconds)** to fine-tune when the DVR clock is off by only a few seconds (negative if the DVR clock is behind). Set both to `0` once the DVR clock is corrected.
+
+---
+
+## ▶️ Recorded Playback
+
+The **Recorded Playback** panel searches the DVR's hard drive for a channel and time range (up to 24 hours). Times are entered in the **DVR's local clock** and converted to Dahua's `starttime`/`endtime` format server-side; credentials never leave the server.
+
+* Playback defaults to the **SD sub-stream (`subtype=1`, 4:3)**. Use the **SD / HD** buttons beside the player to switch to the main stream (`subtype=0`) or back — switching restarts playback at the same position.
+* Clicking a library screenshot automatically builds the search window (20 s before → 40 s after the event) and starts playback **10 seconds before** the event.
+* MJPEG can't seek natively: dragging the seek bar, pausing, or resuming reopens the DVR stream at the selected moment. Pausing freezes the current frame and closes the RTSP session, so no DVR connection is held while paused.
+* A maximum of **2 playback streams** can be active at once. Leaving the page closes the stream.
+* Admins can enable **Show "Copy RTSP link"** in Settings to get a VLC-compatible URI containing the DVR password. Treat that link as a secret.
 
 ---
 
@@ -64,6 +93,8 @@ If you prefer running or developing the application locally from source:
    python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
    ```
    Open your browser and navigate to `http://127.0.0.1:8000`. Log in using the default credentials (`admin` / `admin`).
+
+   > **Credentials:** `dvr_config.json` holds the DVR username/password and account password hashes. It is intentionally **not tracked in Git** — keep it on your machine and never commit it. If a copy containing real credentials was ever pushed to a public repository, rotate the DVR password and change the dashboard admin password.
 
 5. **Run 24/7 with the Guardian Watchdog (optional):**
    `run_guard.py` starts the server on `0.0.0.0:8000` (reachable from your LAN) and automatically restarts it 3 seconds after any crash or unexpected exit.

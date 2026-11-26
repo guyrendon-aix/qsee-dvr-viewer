@@ -28,6 +28,14 @@
           <option value="3">3 columns</option>
           <option value="4">4 columns</option>
         </select>
+        <button id="btnMotion" class="flex items-center gap-1.5 rounded-md bg-slate-800 px-3 py-1.5 text-sm hover:bg-slate-700" title="Turn motion screenshots on/off">
+          <span id="motionDot" class="dot bg-emerald-500"></span>
+          <span id="motionLabel" class="hidden sm:inline">Motion on</span>
+        </button>
+        <button id="btnEvents" class="flex items-center gap-1.5 rounded-md bg-slate-800 px-3 py-1.5 text-sm hover:bg-slate-700" title="Motion screenshot library">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16"/></svg>
+          <span class="hidden sm:inline">Events</span>
+        </button>
         <button id="btnSettings" class="flex items-center gap-1.5 rounded-md bg-slate-800 px-3 py-1.5 text-sm hover:bg-slate-700">
           <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.3 4.3c.4-1.7 3-1.7 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 00-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 00-2.5-1c-1.6.9-3.3-.9-2.4-2.4a1.7 1.7 0 00-1.1-2.6c-1.7-.4-1.7-3 0-3.4a1.7 1.7 0 001.1-2.5c-.9-1.6.8-3.3 2.4-2.4 1 .6 2.3.1 2.5-1.1z"/><circle cx="12" cy="12" r="3"/></svg>
           Settings
@@ -70,7 +78,7 @@
       </form>
       <p id="pbMsg" class="mt-3 hidden rounded-md px-3 py-2 text-sm"></p>
       <div id="pbResult" class="mt-4 hidden space-y-3 border-t border-slate-800 pt-4">
-        <div id="pbPlayer" class="relative overflow-hidden rounded-lg border border-slate-800 bg-black aspect-video">
+        <div id="pbPlayer" class="relative overflow-hidden rounded-lg border border-slate-800 bg-black aspect-[4/3]">
           <img id="pbImg" alt="Recorded playback" class="h-full w-full object-contain" />
           <span id="pbBadge" class="absolute left-2 top-2 rounded bg-amber-500/90 px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-black">PLAYBACK</span>
         </div>
@@ -81,6 +89,10 @@
           </button>
           <input id="pbSeek" type="range" min="0" max="1" step="1" value="0" aria-label="Seek" class="min-w-0 flex-1 cursor-pointer accent-sky-500" />
           <span id="pbTime" class="shrink-0 font-mono text-xs text-slate-400"></span>
+          <div class="flex shrink-0 overflow-hidden rounded-md border border-slate-700 text-xs" title="Playback quality">
+            <button data-pbq="1" class="pbqbtn px-2 py-1.5">SD</button>
+            <button data-pbq="0" class="pbqbtn px-2 py-1.5">HD</button>
+          </div>
           <button id="pbFs" type="button" class="shrink-0 rounded-md bg-slate-800 px-2.5 py-1.5 text-sm hover:bg-slate-700" title="Fullscreen" aria-label="Fullscreen">⛶</button>
         </div>
         <p id="pbState" class="text-xs text-slate-500"></p>
@@ -157,6 +169,35 @@
             <span>Show "Copy RTSP link" in Recorded Playback
               <span class="block text-xs text-slate-500">Admins only. The link contains the DVR password, for opening recordings in VLC.</span></span></label>
         </section>
+        <section class="grid grid-cols-1 gap-3 border-t border-slate-800 pt-4 sm:grid-cols-4">
+          <h3 class="text-sm font-medium text-slate-300 sm:col-span-4">Motion detection &amp; screenshots</h3>
+          <label class="flex items-start gap-2 text-sm sm:col-span-4">
+            <input name="motion_enabled" type="checkbox" class="mt-0.5 accent-sky-500" />
+            <span>Detect movement on live cameras and save a timestamped screenshot
+              <span class="block text-xs text-slate-500">Uses the low-bandwidth grid streams, so no extra DVR connections. Pick cameras below; older screenshots are removed automatically.</span></span></label>
+          <label class="text-sm">Sensitivity (1-100)
+            <input name="motion_sensitivity" type="number" min="1" max="100" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2" />
+            <span class="block text-xs text-slate-500">Higher detects smaller changes.</span></label>
+          <label class="text-sm">Cooldown (seconds)
+            <input name="motion_cooldown" type="number" min="5" max="3600" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2" />
+            <span class="block text-xs text-slate-500">Minimum gap between captures per camera.</span></label>
+          <label class="text-sm">Keep screenshots (days)
+            <input name="motion_retention_days" type="number" min="1" max="365" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2" /></label>
+          <label class="text-sm">DVR clock offset (minutes)
+            <input name="dvr_time_offset_minutes" type="number" min="-1440" max="1440" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2" />
+            <span class="block text-xs text-slate-500">DVR clock = computer clock + offset. Set this if the DVR's time is wrong so playback lands on the right moment.</span></label>
+          <label class="text-sm">Clock offset (seconds)
+            <input name="dvr_time_offset_seconds" type="number" min="-86400" max="86400" step="1" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2" />
+            <span class="block text-xs text-slate-500">Fine-tune if the moment is off by a few seconds. Negative if the DVR clock is behind.</span></label>
+          <label class="flex items-start gap-2 text-sm sm:col-span-4">
+            <input name="motion_schedule_enabled" type="checkbox" class="mt-0.5 accent-sky-500" />
+            <span>Only take screenshots during a daily window
+              <span class="block text-xs text-slate-500">Times use the computer clock. An end time earlier than the start time runs overnight.</span></span></label>
+          <label class="text-sm">From
+            <input name="motion_start_time" type="time" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 [color-scheme:dark]" /></label>
+          <label class="text-sm">To
+            <input name="motion_end_time" type="time" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 [color-scheme:dark]" /></label>
+        </section>
         <section>
           <h3 class="mb-2 text-sm font-medium text-slate-300">Channels</h3>
           <div id="chanRows" class="grid grid-cols-1 gap-2 sm:grid-cols-2"></div>
@@ -224,6 +265,65 @@
         </form>
       </section>
     </div>
+    </div>
+  </div>
+
+  <!-- Motion screenshot library -->
+  <div id="library" class="fixed inset-0 z-[60] hidden flex-col bg-black/80 p-4"
+       role="dialog" aria-modal="true" aria-labelledby="libTitle">
+    <div class="mx-auto flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
+      <div class="flex items-center gap-3 border-b border-slate-800 px-5 py-3">
+        <h2 id="libTitle" class="text-base font-semibold text-slate-100">Motion Events</h2>
+        <span id="evCount" class="text-xs text-slate-500"></span>
+        <button type="button" data-close-library class="ml-auto text-slate-400 hover:text-white" title="Close">✕</button>
+      </div>
+      <div class="flex flex-wrap items-end gap-3 border-b border-slate-800 px-5 py-3">
+        <label class="text-xs text-slate-400">Camera
+          <select id="evChannel" class="mt-1 rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm"></select>
+        </label>
+        <label class="text-xs text-slate-400">Date
+          <input id="evDate" type="date" class="mt-1 rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm [color-scheme:dark]" />
+        </label>
+        <button id="evRefresh" type="button" class="rounded-md bg-slate-800 px-3 py-1.5 text-sm hover:bg-slate-700">Refresh</button>
+        <span class="ml-auto text-xs text-slate-500">Click a screenshot to play the recording at that moment.</span>
+      </div>
+      <div id="evSelectBar" class="hidden flex-wrap items-center gap-2 border-b border-slate-800 px-5 py-2">
+        <button id="evSelectMode" type="button" class="rounded-md bg-slate-800 px-3 py-1.5 text-sm hover:bg-slate-700">Select</button>
+        <button id="evSelectAll" type="button" class="hidden rounded-md bg-slate-800 px-3 py-1.5 text-sm hover:bg-slate-700">Select all</button>
+        <span id="evSelCount" class="text-xs text-slate-400"></span>
+        <button id="evDeleteSelected" type="button" class="hidden rounded-md bg-rose-700 px-3 py-1.5 text-sm text-white hover:bg-rose-600">Delete selected</button>
+        <span class="ml-auto text-xs text-slate-500">Deleting only removes screenshots from this library, not the DVR recording.</span>
+      </div>
+      <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <p id="evMsg" class="mb-3 hidden rounded-md px-3 py-2 text-sm"></p>
+        <div id="evGrid" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"></div>
+        <p id="evEmpty" class="hidden py-16 text-center text-sm text-slate-500">No motion screenshots match these filters.</p>
+        <button id="evMore" type="button" class="mx-auto mt-4 hidden rounded-md bg-slate-800 px-4 py-2 text-sm hover:bg-slate-700">Load more</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ignore-zone editor (drag a box over e.g. a TV screen) -->
+  <div id="maskEditor" class="fixed inset-0 z-[70] hidden flex-col items-center justify-center bg-black/90 p-4"
+       role="dialog" aria-modal="true" aria-labelledby="maskTitle">
+    <div class="flex w-full max-w-4xl flex-col gap-3">
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 id="maskTitle" class="text-base font-semibold text-slate-100">Set ignore zone</h2>
+        <span class="text-xs text-slate-400">Drag a box over the area to ignore. Changes inside it won't create events.</span>
+        <button type="button" data-close-mask class="ml-auto text-slate-400 hover:text-white" title="Close">✕</button>
+      </div>
+      <div class="flex justify-center overflow-auto rounded-lg border border-slate-800 bg-black p-2">
+        <div id="maskStage" class="relative inline-block cursor-crosshair select-none">
+          <img id="maskImg" alt="Camera snapshot" class="block max-h-[58vh] max-w-full" />
+          <div id="maskOverlays" class="pointer-events-none absolute inset-0"></div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="maskClear" type="button" class="rounded-md bg-slate-800 px-3 py-1.5 text-sm hover:bg-slate-700">Clear zones</button>
+        <button id="maskCancel" type="button" class="rounded-md bg-slate-800 px-3 py-1.5 text-sm hover:bg-slate-700">Cancel</button>
+        <button id="maskSave" type="button" class="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500">Save zone</button>
+        <span class="ml-auto text-xs text-slate-500">Up to 4 zones per camera. Included when you save Settings.</span>
+      </div>
     </div>
   </div>
 
@@ -484,10 +584,32 @@ $('#btnLogout').onclick = logout;
 // ---------- settings ----------
 async function loadConfig() {
   config = await apiJson('/api/config');
+  updateMotionButton();
   fillPlaybackChannels();
+  fillEventChannels();
   buildGrid();
   startPolling();
 }
+
+function updateMotionButton() {
+  const on = !!config?.motion_enabled;
+  $('#motionDot').className = 'dot ' + (on ? 'bg-emerald-500' : 'bg-slate-600');
+  $('#motionLabel').textContent = on ? 'Motion on' : 'Motion off';
+  $('#btnMotion').style.display = isAdmin() ? '' : 'none';
+  $('#btnMotion').title = config?.motion_schedule_enabled
+    ? `Motion ${on ? 'on' : 'off'} — scheduled ${config.motion_start_time}–${config.motion_end_time}`
+    : `Turn motion screenshots ${on ? 'off' : 'on'}`;
+}
+
+$('#btnMotion').onclick = async () => {
+  if (!isAdmin() || !config) return;
+  const body = { ...config, motion_enabled: !config.motion_enabled };
+  delete body.has_password;
+  try {
+    config = await apiJson('/api/config', { method: 'PUT', body: JSON.stringify(body) });
+    updateMotionButton();
+  } catch (err) { alert('Could not toggle motion: ' + err.message); }
+};
 
 function showTab(name) {
   if (!isAdmin() || forced) name = 'security';
@@ -504,16 +626,26 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.datas
 function fillDvrForm() {
   if (!config) return;
   const f = $('#settingsForm');
-  for (const k of ['dvr_ip', 'rtsp_port', 'username', 'path_template', 'grid_fps', 'jpeg_quality']) f.elements[k].value = config[k];
+  for (const k of ['dvr_ip', 'rtsp_port', 'username', 'path_template', 'grid_fps', 'jpeg_quality',
+                   'motion_sensitivity', 'motion_cooldown', 'motion_retention_days',
+                   'dvr_time_offset_minutes', 'dvr_time_offset_seconds',
+                   'motion_start_time', 'motion_end_time']) f.elements[k].value = config[k];
   f.elements.password.value = '';
   f.elements.playback_copy_link.checked = !!config.playback_copy_link;
+  f.elements.motion_enabled.checked = !!config.motion_enabled;
+  f.elements.motion_schedule_enabled.checked = !!config.motion_schedule_enabled;
   $('#pwHint').textContent = config.has_password ? 'A password is saved. Leave blank to keep it.' : 'No password saved.';
   $('#chanRows').innerHTML = config.channels.map(c => `
     <div class="flex items-center gap-2 rounded-md border border-slate-800 bg-slate-950 px-2 py-1.5">
       <span class="w-9 font-mono text-xs text-slate-400">CH${c.id}</span>
       <input data-ch="${c.id}" data-k="name" value="${escapeHtml(c.name)}" maxlength="64" class="min-w-0 flex-1 rounded bg-transparent px-1 py-0.5 text-sm outline-none focus:bg-slate-900" />
       <label class="flex items-center gap-1 text-xs text-slate-400"><input data-ch="${c.id}" data-k="enabled" type="checkbox" ${c.enabled ? 'checked' : ''} class="accent-sky-500" />On</label>
+      <label class="flex items-center gap-1 text-xs text-slate-400"><input data-ch="${c.id}" data-k="motion" type="checkbox" ${c.motion !== false ? 'checked' : ''} class="accent-sky-500" />Detect</label>
+      <button type="button" data-mask="${c.id}" title="Ignore part of this camera's picture (e.g. a TV screen)"
+              class="rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-sky-300"><span data-mask-label="${c.id}">${(c.motion_mask || []).length ? '✂ zone set' : 'Set ignore zone'}</span></button>
     </div>`).join('');
+  pendingMasks = {};
+  for (const c of config.channels) pendingMasks[c.id] = (c.motion_mask || []).map(z => ({ ...z }));
   $('#settingsMsg').classList.add('hidden');
 }
 
@@ -532,6 +664,7 @@ function forcePasswordChange() {
   forced = true;
   clearInterval(pollTimer);
   closeViewer();
+  closeLibrary();
   openSettings('security');
 }
 
@@ -630,10 +763,21 @@ $('#settingsForm').addEventListener('submit', async (e) => {
     grid_fps: +f.elements.grid_fps.value,
     jpeg_quality: +f.elements.jpeg_quality.value,
     playback_copy_link: f.elements.playback_copy_link.checked,
+    motion_enabled: f.elements.motion_enabled.checked,
+    motion_sensitivity: +f.elements.motion_sensitivity.value,
+    motion_cooldown: +f.elements.motion_cooldown.value,
+    motion_retention_days: +f.elements.motion_retention_days.value,
+    motion_schedule_enabled: f.elements.motion_schedule_enabled.checked,
+    motion_start_time: f.elements.motion_start_time.value,
+    motion_end_time: f.elements.motion_end_time.value,
+    dvr_time_offset_minutes: +f.elements.dvr_time_offset_minutes.value,
+    dvr_time_offset_seconds: +f.elements.dvr_time_offset_seconds.value,
     channels: Array.from({ length: N }, (_, i) => ({
       id: i + 1,
       name: $(`[data-ch="${i + 1}"][data-k="name"]`).value.trim(),
       enabled: $(`[data-ch="${i + 1}"][data-k="enabled"]`).checked,
+      motion: $(`[data-ch="${i + 1}"][data-k="motion"]`).checked,
+      motion_mask: pendingMasks[i + 1] || [],
     })),
   };
   const msg = $('#settingsMsg');
@@ -652,6 +796,207 @@ $('#settingsForm').addEventListener('submit', async (e) => {
 $('#btnSettings').onclick = () => openSettings('dvr');
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSettings);
 $('#settings').addEventListener('click', e => { if (e.target.id === 'settings') closeSettings(); });
+
+// ---------- motion ignore zones (e.g. mask a TV screen) ----------
+let pendingMasks = {}, maskCh = null, maskDrag = null;
+const zoneHtml = z => `<div class="pointer-events-none absolute border-2 border-rose-500 bg-rose-500/20"
+    style="left:${(z.x1 * 100).toFixed(2)}%;top:${(z.y1 * 100).toFixed(2)}%;width:${((z.x2 - z.x1) * 100).toFixed(2)}%;height:${((z.y2 - z.y1) * 100).toFixed(2)}%"></div>`;
+function renderZones() {
+  $('#maskOverlays').innerHTML = (pendingMasks[maskCh] || []).map(zoneHtml).join('');
+  const label = $(`[data-mask-label="${maskCh}"]`);
+  if (label) label.textContent = (pendingMasks[maskCh] || []).length ? '✂ zone set' : 'Set ignore zone';
+}
+function openMaskEditor(ch) {
+  maskCh = ch;
+  $('#maskTitle').textContent = `Set ignore zone — ${channelLabel(ch)}`;
+  $('#maskImg').src = `/api/snapshot/${ch}?q=sub&t=${Date.now()}`;
+  renderZones();
+  $('#maskEditor').classList.replace('hidden', 'flex');
+}
+function closeMaskEditor() { $('#maskEditor').classList.replace('flex', 'hidden'); }
+
+const zonePoint = e => {
+  const r = $('#maskImg').getBoundingClientRect();   // coordinates relative to the image, not the page
+  return {
+    x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+    y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
+  };
+};
+$('#maskStage').addEventListener('pointerdown', e => {
+  maskDrag = zonePoint(e);
+  $('#maskStage').setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+$('#maskStage').addEventListener('pointermove', e => {
+  if (!maskDrag || !$('#maskImg').naturalWidth) return;
+  const p = zonePoint(e);
+  const preview = { x1: Math.min(maskDrag.x, p.x), y1: Math.min(maskDrag.y, p.y),
+                    x2: Math.max(maskDrag.x, p.x), y2: Math.max(maskDrag.y, p.y) };
+  $('#maskOverlays').innerHTML = [...(pendingMasks[maskCh] || []), preview].map(zoneHtml).join('');
+});
+$('#maskStage').addEventListener('pointerup', e => {
+  if (!maskDrag) return;
+  const start = maskDrag; maskDrag = null;
+  if (!$('#maskImg').naturalWidth) return;   // snapshot still loading
+  const p = zonePoint(e);
+  const z = { x1: Math.min(start.x, p.x), y1: Math.min(start.y, p.y),
+              x2: Math.max(start.x, p.x), y2: Math.max(start.y, p.y) };
+  if (z.x2 - z.x1 < 0.02 || z.y2 - z.y1 < 0.02) return renderZones();  // ignore accidental clicks
+  const zones = pendingMasks[maskCh] || (pendingMasks[maskCh] = []);
+  if (zones.length >= 4) zones.shift();
+  zones.push(z);
+  renderZones();
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-mask]');
+  if (b) openMaskEditor(+b.dataset.mask);
+});
+$('#maskClear').onclick = () => { pendingMasks[maskCh] = []; renderZones(); };
+$('#maskSave').onclick = closeMaskEditor;
+$('#maskCancel').onclick = closeMaskEditor;
+document.querySelectorAll('[data-close-mask]').forEach(b => b.onclick = closeMaskEditor);
+$('#maskEditor').addEventListener('click', e => { if (e.target.id === 'maskEditor') closeMaskEditor(); });
+
+// ---------- motion screenshot library ----------
+const EV_PAGE = 24;
+let evOffset = 0, evTotal = 0;
+let evSelectMode = false;
+const evSelected = new Set();
+
+function fillEventChannels() {
+  const sel = $('#evChannel'), keep = sel.value;
+  sel.innerHTML = '<option value="">All cameras</option>';
+  for (let ch = 1; ch <= N; ch++) {
+    const c = config?.channels?.find(x => x.id === ch);
+    sel.add(new Option(`${ch} - ${c?.name || 'Camera ' + ch}`, ch));
+  }
+  sel.value = keep;
+}
+const channelLabel = ch => {
+  const c = config?.channels?.find(x => x.id === ch);
+  return c?.name ? `${ch} - ${c.name}` : `Camera ${ch}`;
+};
+
+function updateSelectionUI() {
+  document.querySelectorAll('.evCheck').forEach(c => {
+    c.classList.toggle('hidden', !evSelectMode);
+    c.checked = evSelected.has(c.dataset.select);
+  });
+  $('#evSelectMode').textContent = evSelectMode ? 'Done' : 'Select';
+  $('#evSelectAll').classList.toggle('hidden', !evSelectMode);
+  $('#evSelectAll').textContent = (evTotal > 0 && evSelected.size >= evTotal) ? 'Deselect all' : 'Select all';
+  $('#evSelCount').textContent = evSelectMode ? `${evSelected.size} selected` : '';
+  $('#evDeleteSelected').classList.toggle('hidden', !(evSelectMode && evSelected.size > 0));
+}
+function toggleSelected(id, on) { on ? evSelected.add(id) : evSelected.delete(id); updateSelectionUI(); }
+
+function openLibrary() {
+  $('#evMsg').classList.add('hidden');
+  $('#evSelectBar').classList.toggle('hidden', !isAdmin());
+  evSelectMode = false; evSelected.clear(); updateSelectionUI();
+  $('#library').classList.replace('hidden', 'flex');
+  resetEvents();
+}
+function closeLibrary() { $('#library').classList.replace('flex', 'hidden'); }
+function resetEvents() {
+  evOffset = 0; evTotal = 0; evSelected.clear();
+  $('#evGrid').innerHTML = ''; updateSelectionUI();
+  return loadEvents();
+}
+
+async function loadEvents() {
+  const q = new URLSearchParams({ limit: EV_PAGE, offset: evOffset });
+  if ($('#evChannel').value) q.set('channel', $('#evChannel').value);
+  if ($('#evDate').value) q.set('date', $('#evDate').value);
+  $('#evMsg').classList.add('hidden');
+  try {
+    const d = await apiJson('/api/events?' + q);
+    evTotal = d.total;
+    const cards = d.events.map(ev => `
+      <div class="event-card cursor-pointer overflow-hidden rounded-lg border border-slate-800 bg-slate-950 hover:border-sky-500"
+           data-id="${ev.id}" data-ch="${ev.channel}" data-time="${ev.timestamp}"
+           data-dvr-time="${ev.dvr_timestamp || ev.timestamp}">
+        <img src="/api/events/${ev.id}/image" alt="${escapeHtml(ev.timestamp)}" loading="lazy" class="aspect-video w-full bg-black object-cover" />
+        <div class="flex items-center gap-2 px-2 py-1.5">
+          ${isAdmin() ? `<input type="checkbox" data-select="${ev.id}" class="evCheck hidden h-4 w-4 shrink-0 accent-rose-500" aria-label="Select screenshot" />` : ''}
+          <span class="min-w-0 flex-1 truncate text-xs text-slate-300">${escapeHtml(channelLabel(ev.channel))}</span>
+          <span class="font-mono text-[11px] text-slate-500">${escapeHtml(ev.timestamp.slice(5))}</span>
+          ${isAdmin() ? '<button type="button" data-act="delete" title="Delete screenshot" class="rounded px-1.5 py-0.5 text-xs text-rose-300 hover:bg-rose-950">✕</button>' : ''}
+        </div>
+      </div>`).join('');
+    if (evOffset === 0) $('#evGrid').innerHTML = cards;
+    else $('#evGrid').insertAdjacentHTML('beforeend', cards);
+    $('#evEmpty').classList.toggle('hidden', evTotal > 0);
+    $('#evCount').textContent = evTotal ? `${evTotal} screenshot${evTotal === 1 ? '' : 's'}` : '';
+    $('#evMore').classList.toggle('hidden', evOffset + d.events.length >= evTotal);
+    updateSelectionUI();
+  } catch (err) { showMsg($('#evMsg'), err.message, false); }
+}
+
+$('#btnEvents').onclick = openLibrary;
+document.querySelectorAll('[data-close-library]').forEach(b => b.onclick = closeLibrary);
+$('#library').addEventListener('click', e => { if (e.target.id === 'library') closeLibrary(); });
+$('#evRefresh').onclick = resetEvents;
+$('#evChannel').onchange = resetEvents;
+$('#evDate').onchange = resetEvents;
+$('#evMore').onclick = () => { evOffset += EV_PAGE; loadEvents(); };
+
+$('#evSelectMode').onclick = () => {
+  evSelectMode = !evSelectMode;
+  if (!evSelectMode) evSelected.clear();
+  updateSelectionUI();
+};
+$('#evSelectAll').onclick = async () => {
+  const btn = $('#evSelectAll');
+  btn.disabled = true;
+  const q = new URLSearchParams();
+  if ($('#evChannel').value) q.set('channel', $('#evChannel').value);
+  if ($('#evDate').value) q.set('date', $('#evDate').value);
+  try {
+    const d = await apiJson('/api/events/ids?' + q);   // all matches, not just loaded pages
+    if (d.ids.length && d.ids.every(id => evSelected.has(id))) evSelected.clear();
+    else d.ids.forEach(id => evSelected.add(id));
+    updateSelectionUI();
+  } catch (err) { showMsg($('#evMsg'), err.message, false); }
+  finally { btn.disabled = false; }
+};
+$('#evDeleteSelected').onclick = async () => {
+  const ids = [...evSelected];
+  if (!ids.length) return;
+  if (!confirm(`Delete ${ids.length} screenshot${ids.length === 1 ? '' : 's'}? The DVR recordings are not affected.`)) return;
+  try {
+    const d = await apiJson('/api/events', { method: 'DELETE', body: JSON.stringify({ ids }) });
+    showMsg($('#evMsg'), `Deleted ${d.deleted} screenshot${d.deleted === 1 ? '' : 's'}.`, true);
+    evSelectMode = false;
+    resetEvents();
+  } catch (err) { showMsg($('#evMsg'), err.message, false); }
+};
+$('#evGrid').addEventListener('change', e => {
+  if (!e.target.matches('.evCheck')) return;
+  toggleSelected(e.target.dataset.select, e.target.checked);
+});
+
+$('#evGrid').addEventListener('click', async e => {
+  const card = e.target.closest('.event-card');
+  if (!card) return;
+  const del = e.target.closest('[data-act="delete"]');
+  if (del) {
+    if (!confirm('Delete this screenshot? The recording on the DVR is not affected.')) return;
+    try {
+      await apiJson('/api/events/' + card.dataset.id, { method: 'DELETE' });
+      evSelected.delete(card.dataset.id); updateSelectionUI(); resetEvents();
+    } catch (err) { showMsg($('#evMsg'), err.message, false); }
+    return;
+  }
+  if (e.target.closest('.evCheck')) return;               // the change handler owns checkbox state
+  if (evSelectMode && isAdmin()) {
+    const cb = $('.evCheck', card);
+    if (cb) toggleSelected(card.dataset.id, !cb.checked);
+    return;                                                // don't open playback while selecting
+  }
+  await openEventAt(+card.dataset.ch, card.dataset.time, card.dataset.dvrTime);
+  closeLibrary();
+});
 
 // ---------- misc ----------
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -681,6 +1026,7 @@ const pb = {
   timer: 0,
   frameUrl: null,    // object URL of the frozen frame shown while paused
   fullUrl: null,     // RTSP link for "Copy" (admins, when enabled in Settings)
+  subtype: 1,        // 1 = sub / SD (4:3), 0 = main / HD
 };
 const newSid = () => (crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')).replace(/[^A-Za-z0-9_-]/g, '');
 
@@ -731,7 +1077,7 @@ function playFrom(offset) {
   offset = Math.max(0, Math.min(Math.floor(offset), m.duration_seconds - 1));
   pb.sid = newSid(); pb.offset = offset; pb.pos = offset; pb.state = 'connecting';
   const q = new URLSearchParams({ channel: m.channel, start_time: toApi(new Date(fromApi(m.start_time).getTime() + offset * 1000)),
-                                  end_time: m.end_time, sid: pb.sid });
+                                  end_time: m.end_time, subtype: pb.subtype, sid: pb.sid });
   setImg('/api/playback/stream?' + q);          // replaces (and so closes) any previous stream
   stopPolling();
   pb.timer = setInterval(pollStatus, 1000);
@@ -778,16 +1124,16 @@ function initPlaybackTimes() {
   $('#pbStart').value = toLocalInput(new Date(now - 3600e3));   // default: the last hour
 }
 
-$('#pbForm').onsubmit = async e => {
-  e.preventDefault();
+async function startSearch(offset = 0) {
   const msg = $('#pbMsg'), btn = $('#pbSubmit');
   msg.classList.add('hidden');
   const start = $('#pbStart').value, end = $('#pbEnd').value;
-  if (end <= start) { showMsg(msg, 'End time must be after the start time.', false); return; }
+  if (end <= start) { showMsg(msg, 'End time must be after the start time.', false); return false; }
   btn.disabled = true;
   try {
     const d = await apiJson('/api/playback/stream-url', { method: 'POST', body: JSON.stringify({
-      channel: +$('#pbChannel').value, start_time: toApiTime(start), end_time: toApiTime(end) }) });
+      channel: +$('#pbChannel').value, start_time: toApiTime(start), end_time: toApiTime(end),
+      subtype: pb.subtype }) });
     closePlayback();
     pb.meta = d;
     pb.fullUrl = d.credentials_included ? d.playback_rtsp_url : null;
@@ -795,18 +1141,47 @@ $('#pbForm').onsubmit = async e => {
     $('#pbCopyRow').classList.toggle('flex', !!pb.fullUrl);
     $('#pbUrl').classList.add('hidden');
     $('#pbCopy').textContent = 'Copy RTSP link';
+    $('#pbBadge').textContent = offset ? 'MOTION EVENT' : 'PLAYBACK';
     const rows = [['Channel', `${d.channel} - ${d.channel_name}`], ['Start', d.start_time], ['End', d.end_time],
-                  ['Duration', fmtDuration(d.duration_seconds)], ['DVR', `${d.dvr_ip}:${d.rtsp_port}`], ['Stream', 'Main (HD, subtype 0)']];
+                  ['Duration', fmtDuration(d.duration_seconds)], ['DVR', `${d.dvr_ip}:${d.rtsp_port}`],
+                  ['Stream', d.subtype ? 'Sub (SD, subtype 1)' : 'Main (HD, subtype 0)']];
     $('#pbMeta').innerHTML = rows.map(([k, v]) =>
       `<div><dt class="text-xs text-slate-500">${k}</dt><dd class="font-mono text-slate-200">${escapeHtml(v)}</dd></div>`).join('');
     $('#pbResult').classList.remove('hidden');
-    playFrom(0);
+    playFrom(offset);
+    return true;
   } catch (err) {
     showMsg(msg, err.message, false);
+    return false;
   } finally {
     btn.disabled = false;
   }
-};
+}
+$('#pbForm').onsubmit = async e => { e.preventDefault(); await startSearch(0); };
+
+// A library screenshot jumps into the recording: search starts 20s before the event
+// and playback begins 10s before it, so you see what led up to the movement. The
+// search uses the DVR's clock time (which may differ from the displayed real time).
+async function openEventAt(channel, timestamp, dvrTimestamp) {
+  const t = fromApi(dvrTimestamp || timestamp);
+  $('#pbChannel').value = String(channel);
+  $('#pbStart').value = toLocalInput(new Date(t.getTime() - 20e3));
+  $('#pbEnd').value = toLocalInput(new Date(t.getTime() + 40e3));
+  if (await startSearch(10)) $('#playback').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function updatePbQuality() {
+  document.querySelectorAll('.pbqbtn').forEach(b => {
+    const on = +b.dataset.pbq === pb.subtype;
+    b.className = 'pbqbtn px-2 py-1.5 ' + (on ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white');
+  });
+}
+document.querySelectorAll('.pbqbtn').forEach(b => b.onclick = () => {
+  const q = +b.dataset.pbq;
+  if (q === pb.subtype) return;
+  pb.subtype = q; updatePbQuality();
+  if (pb.meta) startSearch(pb.pos);   // restart at the same moment with the other stream
+});
 
 $('#pbPlay').onclick = togglePlay;
 $('#pbSeek').addEventListener('input', () => { pb.dragging = true; renderPlayer(); });
@@ -836,7 +1211,12 @@ window.addEventListener('pagehide', closePlayback);
 
 $('#layout').onchange = e => { localSet('layout', e.target.value); applyLayout(); };
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (!$('#settings').classList.contains('hidden')) closeSettings(); else if (viewerCh !== null) closeViewer(); }
+  if (e.key === 'Escape') {
+    if (!$('#maskEditor').classList.contains('hidden')) closeMaskEditor();
+    else if (!$('#library').classList.contains('hidden')) closeLibrary();
+    else if (!$('#settings').classList.contains('hidden')) closeSettings();
+    else if (viewerCh !== null) closeViewer();
+  }
   if (viewerCh !== null && $('#settings').classList.contains('hidden')) {
     if (e.key === 'ArrowLeft') stepViewer(-1);
     if (e.key === 'ArrowRight') stepViewer(1);
@@ -851,6 +1231,7 @@ async function init() {
   $('#whoRole').textContent = me.role;            // badge shows from lg breakpoint up (lg:flex)
   if (me.must_change_password) return forcePasswordChange();
   initPlaybackTimes();
+  updatePbQuality();
   await loadConfig();
   refreshStatus();
   scheduleStatus();

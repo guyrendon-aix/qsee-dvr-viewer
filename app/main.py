@@ -37,10 +37,11 @@ import numpy as np  # noqa: E402
 from fastapi import Depends, FastAPI, HTTPException, Query, Request  # noqa: E402
 from fastapi.exception_handlers import http_exception_handler  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse  # noqa: E402
-from pydantic import BaseModel, Field  # noqa: E402
+from pydantic import BaseModel, Field, model_validator  # noqa: E402
 from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
 
-from app import auth  # noqa: E402
+from app import auth, events  # noqa: E402
+from app.routers import events as events_router  # noqa: E402
 from app.routers import playback  # noqa: E402
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -61,6 +62,8 @@ def user_data_dir() -> Path:
 
 CONFIG_PATH = Path(os.environ.get("DVR_CONFIG") or (user_data_dir() if FROZEN else BASE_DIR) / "dvr_config.json")
 CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+# Motion screenshots live beside the config (a writable per-user directory in packaged builds).
+event_store = events.EventStore(CONFIG_PATH.parent / "events")
 
 NUM_CHANNELS = 8
 SUB, MAIN = 1, 0
@@ -73,10 +76,29 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 
 # --------------------------------------------------------------------------- config
+class MotionZone(BaseModel):
+    """A rectangle (0..1 of the frame) whose changes are ignored by motion detection.
+
+    Used e.g. to mask a TV screen whose picture changes constantly.
+    """
+    x1: float = Field(ge=0.0, le=1.0)
+    y1: float = Field(ge=0.0, le=1.0)
+    x2: float = Field(ge=0.0, le=1.0)
+    y2: float = Field(ge=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def ordered_corners(self) -> "MotionZone":
+        if self.x2 <= self.x1 or self.y2 <= self.y1:
+            raise ValueError("zone corners must satisfy x2 > x1 and y2 > y1")
+        return self
+
+
 class ChannelConfig(BaseModel):
     id: int = Field(ge=1, le=NUM_CHANNELS)
     name: str = Field(default="", max_length=64)
     enabled: bool = True
+    motion: bool = True   # watch this channel for movement (when global motion detection is on)
+    motion_mask: list[MotionZone] = Field(default_factory=list, max_length=4)
 
 
 class UserRecord(BaseModel):
@@ -103,6 +125,19 @@ class DVRConfig(BaseModel):
     jpeg_quality: int = Field(default=75, ge=30, le=95)
     # Recorded playback: offer admins a "Copy RTSP link" button (the link includes the DVR password).
     playback_copy_link: bool = False
+    # Motion-triggered screenshots from the live sub-streams.
+    motion_enabled: bool = True
+    motion_sensitivity: int = Field(default=65, ge=1, le=100)
+    motion_cooldown: int = Field(default=60, ge=5, le=3600)  # min seconds between captures per camera
+    motion_retention_days: int = Field(default=14, ge=1, le=365)
+    # Optional daily window during which screenshots are taken (HH:MM, 24-hour).
+    motion_schedule_enabled: bool = False
+    motion_start_time: str = Field(default="22:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    motion_end_time: str = Field(default="06:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    # DVR clock = computer clock + this offset. Screenshots show real time; playback
+    # deep-links convert to DVR time so they land on the right moment.
+    dvr_time_offset_minutes: int = Field(default=0, ge=-1440, le=1440)
+    dvr_time_offset_seconds: int = Field(default=0, ge=-86400, le=86400)  # fine adjustment
     channels: list[ChannelConfig] = Field(
         default_factory=lambda: [ChannelConfig(id=i, name=f"Camera {i}") for i in range(1, NUM_CHANNELS + 1)]
     )
@@ -143,6 +178,15 @@ class ConfigUpdate(BaseModel):
     grid_fps: int = Field(ge=1, le=30)
     jpeg_quality: int = Field(ge=30, le=95)
     playback_copy_link: bool = False
+    motion_enabled: bool = True
+    motion_sensitivity: int = Field(ge=1, le=100)
+    motion_cooldown: int = Field(ge=5, le=3600)
+    motion_retention_days: int = Field(ge=1, le=365)
+    motion_schedule_enabled: bool = False
+    motion_start_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    motion_end_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    dvr_time_offset_minutes: int = Field(ge=-1440, le=1440)
+    dvr_time_offset_seconds: int = Field(ge=-86400, le=86400)
     channels: list[ChannelConfig]
 
 
@@ -234,10 +278,12 @@ latest_frames = FrameCache()
 
 # --------------------------------------------------------------------------- stream worker
 class StreamWorker(threading.Thread):
-    def __init__(self, channel: int, subtype: int, cfg: DVRConfig):
+    def __init__(self, channel: int, subtype: int, cfg: DVRConfig,
+                 motion: Optional[events.MotionMonitor] = None):
         super().__init__(daemon=True, name=f"cam{channel}-{'main' if subtype == MAIN else 'sub'}")
         self.channel = channel
         self.subtype = subtype
+        self.motion = motion   # only the always-on sub-stream workers run motion detection
         self.url = cfg.rtsp_url(channel, subtype)
         self.jpeg_quality = cfg.jpeg_quality
         # Main stream is for a single enlarged view: allow a higher encode rate.
@@ -279,6 +325,8 @@ class StreamWorker(threading.Thread):
         log.info("[%s] starting -> %s", self.name, redact(self.url))
         while not self._stop_evt.is_set():
             self.status = "connecting"
+            if self.motion:
+                self.motion.reset(self.channel)   # a new RTSP session needs a fresh baseline
             cap = cv2.VideoCapture(
                 self.url,
                 cv2.CAP_FFMPEG,
@@ -311,6 +359,8 @@ class StreamWorker(threading.Thread):
                     time.sleep(0.02)
                     continue
                 failures = 0
+                if self.motion:
+                    self.motion.feed(self.channel, frame)   # checks its own interval + cooldown
                 backoff = 1.0
                 now = time.monotonic()
                 fps_frames += 1
@@ -343,6 +393,7 @@ class StreamWorker(threading.Thread):
 class StreamManager:
     def __init__(self) -> None:
         self.cfg = load_config()
+        self.motion = events.MotionMonitor(event_store, lambda: self.cfg)
         self._lock = threading.Lock()
         self._workers: dict[tuple[int, int], StreamWorker] = {}
         self._hd_viewers: dict[int, int] = {}  # channel -> open HD stream connections
@@ -402,7 +453,7 @@ class StreamManager:
             save_config(self.cfg)
 
     def _spawn(self, ch: int, subtype: int) -> StreamWorker:
-        w = StreamWorker(ch, subtype, self.cfg)
+        w = StreamWorker(ch, subtype, self.cfg, self.motion if subtype == SUB else None)
         self._workers[(ch, subtype)] = w
         w.start()
         return w
@@ -469,6 +520,7 @@ manager = StreamManager()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    event_store.prune(manager.cfg.motion_retention_days)
     manager.start()
     yield
     manager.shutdown()
@@ -536,6 +588,7 @@ def require_admin(ctx: AuthContext = Depends(require_user)) -> AuthContext:
 
 
 app.include_router(playback.create_router(lambda: manager.cfg, require_user, placeholder_jpeg))
+app.include_router(events_router.create_router(lambda: event_store, require_user, require_admin))
 
 
 @app.exception_handler(StarletteHTTPException)
