@@ -113,6 +113,34 @@ If you prefer running or developing the application locally from source:
 
 ---
 
+## 🌐 Remote Access (optional)
+
+`run_guard.py` listens on `0.0.0.0:8000`, so the dashboard is reachable on the LAN at `http://<PC-LAN-IP>:8000`. To reach it from outside your home network:
+
+1. Give the computer running the dashboard a **static LAN IP** (or a DHCP reservation in your router) so the forward never breaks.
+2. In your router, add a port-forward: **external port** (choose an uncommon high port, e.g. `18080`) → **internal IP** `<PC-LAN-IP>` → **internal port** `8000`, protocol **TCP**.
+3. On Windows, make sure the inbound firewall allows the Python interpreter running the server (an allow rule for `python.exe` on the relevant profile is enough). If you use a packaged build instead, add an allow rule for that executable.
+4. Open `http://<YOUR-PUBLIC-IP>:<EXTERNAL-PORT>/` from a mobile network to test. If it doesn't connect, check whether your ISP uses CGNAT by comparing the WAN address shown in the router with the public IP reported by a site like `ipify.org`. For a changing public IP, use dynamic DNS.
+
+> **Security warning:** the dashboard speaks plain HTTP and its session cookie is not marked `Secure`. Anyone on the path can see credentials, and the login throttle (5 failures per 5 minutes per IP) is only a basic protection. A VPN (Tailscale/WireGuard) or a reverse proxy with TLS (Caddy/Nginx + Let's Encrypt) is strongly recommended instead of a raw port forward. If you do forward directly: change the default admin password, use an uncommon external port, restrict the source IP in the router if your router supports it, and never expose the DVR itself. Only forward to a machine that is kept up to date and running the guardian, since sessions are in-memory and a restart signs everyone out.
+
+---
+
+## 🧩 Porting to other DVRs
+
+The viewer, authentication, motion detection, screenshot library, scheduling and UI are DVR-agnostic. What ties the backend to a particular recorder is small and isolated:
+
+| Concern | Where | Dahua / Q-See default |
+| --- | --- | --- |
+| Live RTSP path | `dvr_config.json` → `path_template` (editable in Settings) | `/cam/realmonitor?channel={channel}&subtype={subtype}` |
+| Playback RTSP path | `app/routers/playback.py` → `PLAYBACK_PATH` | `/cam/playback?channel={channel}&subtype={subtype}&starttime={start}&endtime={end}` |
+| Playback time format | `app/routers/playback.py` → `DAHUA_FORMAT` | `YYYY_MM_DD_HH_MM_SS` |
+| Maximum concurrent playback streams | `app/routers/playback.py` → `MAX_SESSIONS` | `2` |
+
+To support another legacy DVR (e.g. Clover or another OEM box), you generally need its live and recorded-playback RTSP URI formats and the timestamp format it expects, then adjust those constants. The `path_template` setting already covers the live feed without code changes. A future improvement would be a per-brand profile (live template + playback template + time format + session limit) selectable in Settings, so no code edits are needed.
+
+---
+
 ## 📦 Automated Desktop Builds (GitHub Actions)
 
 This repository includes a multi-platform matrix workflow (`.github/workflows/build.yml`) that compiles the app into standalone desktop binaries automatically whenever changes are pushed to GitHub.
