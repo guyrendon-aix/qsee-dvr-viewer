@@ -64,18 +64,18 @@
     <p id="hint" class="mt-4 text-center text-xs text-slate-500">Click a camera to open the HD main stream. Esc closes.</p>
 
     <!-- HDD playback search -->
-    <section id="playback" class="mx-auto mt-8 max-w-3xl rounded-lg border border-slate-800 bg-slate-900/60 p-4 sm:p-5">
+    <section id="playback" class="mx-auto mt-6 max-w-3xl rounded-lg border border-slate-800 bg-slate-900/60 p-4 sm:p-5">
       <h2 class="text-base font-semibold text-slate-100">Recorded Playback</h2>
       <p class="mt-1 text-xs text-slate-500">Look up a recording on the DVR's hard drive by channel and time range. Times are in the DVR's local clock.</p>
-      <form id="pbForm" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.4fr)]">
+      <form id="pbForm" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_auto]">
         <label class="text-sm">Channel
           <select id="pbChannel" name="channel" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2"></select></label>
         <label class="text-sm">Start
           <input id="pbStart" name="start" type="datetime-local" step="1" required class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 [color-scheme:dark]" /></label>
         <label class="text-sm">End
           <input id="pbEnd" name="end" type="datetime-local" step="1" required class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 [color-scheme:dark]" /></label>
-        <div class="sm:col-span-3">
-          <button id="pbSubmit" type="submit" class="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-50">Search &amp; Playback</button>
+        <div class="sm:self-end">
+          <button id="pbSubmit" type="submit" class="w-full whitespace-nowrap rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-50 sm:w-auto">Search &amp; Playback</button>
         </div>
       </form>
       <p id="pbMsg" class="mt-3 hidden rounded-md px-3 py-2 text-sm"></p>
